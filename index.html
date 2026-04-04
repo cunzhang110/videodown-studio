@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VideoDown Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="texture"></div>
+    <main class="shell">
+      <section class="hero">
+        <p class="eyebrow">Authorized Media Workflow</p>
+        <h1>VideoDown Studio</h1>
+        <p class="lede">
+          一个偏工作台风格的下载控制台。它适合处理你自己拥有或明确获授权的音视频直链，
+          支持批量下载、音频提取、本地留档，以及把下载历史同步到 GitHub 并展示到 Vercel 面板。
+        </p>
+        <div class="hero-meta">
+          <span>本地下载</span>
+          <span>历史留档</span>
+          <span>Git 同步</span>
+          <span>Vercel 看板</span>
+        </div>
+      </section>
+
+      <section class="panel input-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="panel-kicker">Batch Queue</p>
+            <h2>粘贴媒体直链</h2>
+          </div>
+          <p class="panel-note">
+            这里只接受直达音频/视频文件的链接，不接受平台页面链接。
+          </p>
+        </div>
+
+        <form id="download-form">
+          <label class="field-label" for="urls">一行一个链接</label>
+          <textarea
+            id="urls"
+            name="urls"
+            placeholder="https://your-cdn.example.com/video/master.mp4&#10;https://your-cdn.example.com/audio/episode-01.m4a"
+          ></textarea>
+
+          <div class="controls">
+            <label class="select-wrap">
+              <span>输出模式</span>
+              <select id="mode" name="mode">
+                <option value="video">保留原视频 / 最高可得原文件</option>
+                <option value="audio">提取为 MP3 音频</option>
+              </select>
+            </label>
+
+            <label class="check-wrap">
+              <input id="auto-sync" name="autoSync" type="checkbox" />
+              <span>下载完成后自动同步历史到 GitHub</span>
+            </label>
+
+            <div class="actions">
+              <button type="submit" id="download-button">开始下载</button>
+              <button type="button" class="ghost" id="sync-button">单独同步历史</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel status-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="panel-kicker">Latest Run</p>
+            <h2>最近一次任务结果</h2>
+          </div>
+        </div>
+        <div id="status" class="status-empty">还没有执行下载任务。</div>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="panel-kicker">History Ledger</p>
+            <h2>下载历史</h2>
+          </div>
+          <button type="button" class="ghost" id="refresh-button">刷新</button>
+        </div>
+        <div id="history" class="history-grid"></div>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
