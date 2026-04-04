@@ -7,6 +7,25 @@ const syncButton = document.querySelector("#sync-button");
 const refreshButton = document.querySelector("#refresh-button");
 const statusNode = document.querySelector("#status");
 const historyNode = document.querySelector("#history");
+const noticeNode = document.querySelector("#runtime-notice-body");
+
+function renderRuntimeNotice() {
+  const isVercel = window.location.hostname.endsWith("vercel.app");
+
+  if (isVercel) {
+    noticeNode.innerHTML =
+      "你现在打开的是 Vercel 线上看板。这里可以看历史记录，但不会真正执行下载，也不会把音视频文件落到服务器磁盘。要实际下载，请在本地运行 `npm run dev` 后访问 `http://127.0.0.1:3000`。";
+    form.querySelectorAll("textarea, select, input, button").forEach((node) => {
+      if (node.id !== "refresh-button") {
+        node.disabled = true;
+      }
+    });
+    return;
+  }
+
+  noticeNode.innerHTML =
+    "你现在打开的是本地下载控制台。只有在这里，粘贴你拥有权限的音频或视频直链后，文件才会保存到本机 `downloads/` 目录。";
+}
 
 function formatBytes(bytes) {
   if (!bytes) {
@@ -186,4 +205,5 @@ refreshButton.addEventListener("click", () => {
   refreshHistory();
 });
 
+renderRuntimeNotice();
 refreshHistory();
