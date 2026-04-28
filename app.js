@@ -17,13 +17,22 @@ const frameFormatField = document.querySelector("#frame-format");
 const frameMaxField = document.querySelector("#frame-max");
 const frameButton = document.querySelector("#frame-button");
 const frameStatusNode = document.querySelector("#frame-status");
+const browserFrameForm = document.querySelector("#browser-frame-form");
+const browserFrameFileField = document.querySelector("#browser-frame-file");
+const browserFrameSplitModeField = document.querySelector("#browser-frame-split-mode");
+const browserFrameRateLabel = document.querySelector("#browser-frame-rate-label");
+const browserFrameRateValue = document.querySelector("#browser-frame-rate-value");
+const browserFrameFormatField = document.querySelector("#browser-frame-format");
+const browserFrameMaxField = document.querySelector("#browser-frame-max");
+const browserFrameButton = document.querySelector("#browser-frame-button");
+const browserFrameStatusNode = document.querySelector("#browser-frame-status");
 
 function renderRuntimeNotice() {
   const isVercel = window.location.hostname.endsWith("vercel.app");
 
   if (isVercel) {
     noticeNode.innerHTML =
-      "你现在打开的是 Vercel 线上看板。这里可以看历史记录，但不会真正执行下载，也不会把音视频文件落到服务器磁盘。要实际下载，请在本地运行 `npm run dev` 后访问 `http://127.0.0.1:3000`。";
+      "你现在打开的是 Vercel 线上页面。网页切帧可以直接用；直链下载和本地 ffmpeg 切帧需要在本地运行 `npm run dev` 后访问 `http://127.0.0.1:3000`。";
     form.querySelectorAll("textarea, select, input, button").forEach((node) => {
       if (node.id !== "refresh-button") {
         node.disabled = true;
@@ -179,12 +188,297 @@ function renderFrameStatus(frameJob, errorMessage) {
   `;
 }
 
+function renderBrowserFrameStatus(result, errorMessage, progressMessage) {
+  if (progressMessage) {
+    browserFrameStatusNode.className = "status-empty";
+    browserFrameStatusNode.textContent = progressMessage;
+    return;
+  }
+
+  if (errorMessage) {
+    browserFrameStatusNode.className = "status-stack";
+    browserFrameStatusNode.innerHTML = `
+      <article class="result-card">
+        <header>
+          <strong>网页切帧失败</strong>
+          <span class="badge fail">failed</span>
+        </header>
+        <div class="detail-row">${escapeHtml(errorMessage)}</div>
+      </article>
+    `;
+    return;
+  }
+
+  if (!result) {
+    browserFrameStatusNode.className = "status-empty";
+    browserFrameStatusNode.textContent = "还没有在网页里切分画面帧。";
+    return;
+  }
+
+  const previews = result.previewUrls
+    .map((url, index) => `<img src="${escapeHtml(url)}" alt="frame ${index + 1}" />`)
+    .join("");
+
+  browserFrameStatusNode.className = "status-stack";
+  browserFrameStatusNode.innerHTML = `
+    <article class="result-card">
+      <header>
+        <strong>${escapeHtml(result.archiveName)}</strong>
+        <span class="badge ok">ready</span>
+      </header>
+      <div class="detail-row"><strong>帧数</strong> ${escapeHtml(result.frameCount)}</div>
+      <div class="detail-row"><strong>图片格式</strong> ${escapeHtml(result.imageFormat.toUpperCase())}</div>
+      <div class="detail-row"><strong>压缩包大小</strong> ${formatBytes(result.archiveSizeBytes)}</div>
+      <a class="download-link" href="${escapeHtml(result.downloadUrl)}" download="${escapeHtml(result.archiveName)}">一键下载帧图片 ZIP</a>
+      <div class="preview-grid">${previews}</div>
+    </article>
+  `;
+}
+
 function updateFrameRateLabel() {
   const useFps = frameSplitModeField.value === "fps";
   frameRateLabel.textContent = useFps ? "每秒帧数" : "间隔秒数";
   frameRateValue.min = useFps ? "0.1" : "0.1";
   frameRateValue.max = useFps ? "60" : "3600";
   frameRateValue.step = useFps ? "0.1" : "0.1";
+}
+
+function updateBrowserFrameRateLabel() {
+  const useFps = browserFrameSplitModeField.value === "fps";
+  browserFrameRateLabel.textContent = useFps ? "每秒帧数" : "间隔秒数";
+  browserFrameRateValue.min = "0.1";
+  browserFrameRateValue.max = useFps ? "60" : "3600";
+  browserFrameRateValue.step = "0.1";
+}
+
+function getFrameTimes(duration, splitMode, rateValue, maxFrames) {
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error("无法读取视频时长。");
+  }
+
+  if (!Number.isFinite(rateValue) || rateValue <= 0) {
+    throw new Error("切分参数需要大于 0。");
+  }
+
+  const step = splitMode === "fps" ? 1 / rateValue : rateValue;
+  const countLimit = Math.max(1, Math.min(Number(maxFrames || 120), 1000));
+  const times = [];
+
+  for (let time = 0; time < duration && times.length < countLimit; time += step) {
+    times.push(Math.min(time, Math.max(0, duration - 0.04)));
+  }
+
+  return times;
+}
+
+function waitForVideoEvent(video, eventName) {
+  return new Promise((resolve, reject) => {
+    const onEvent = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error("视频读取失败。"));
+    };
+    const cleanup = () => {
+      video.removeEventListener(eventName, onEvent);
+      video.removeEventListener("error", onError);
+    };
+
+    video.addEventListener(eventName, onEvent, { once: true });
+    video.addEventListener("error", onError, { once: true });
+  });
+}
+
+async function seekVideo(video, time) {
+  if (Math.abs(video.currentTime - time) < 0.001 && video.readyState >= 2) {
+    return;
+  }
+
+  const seeked = waitForVideoEvent(video, "seeked");
+  video.currentTime = time;
+  await seeked;
+}
+
+function canvasToBlob(canvas, imageFormat) {
+  const mimeType = imageFormat === "jpg" ? "image/jpeg" : "image/png";
+  const quality = imageFormat === "jpg" ? 0.92 : undefined;
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob);
+          return;
+        }
+
+        reject(new Error("画面帧导出失败。"));
+      },
+      mimeType,
+      quality
+    );
+  });
+}
+
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+
+  for (let index = 0; index < 256; index += 1) {
+    let value = index;
+
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    }
+
+    table[index] = value >>> 0;
+  }
+
+  return table;
+})();
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+
+  for (const byte of bytes) {
+    crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  }
+
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function dosDateTime(date) {
+  const year = Math.max(1980, date.getFullYear());
+  const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
+  const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  return { dosDate, dosTime };
+}
+
+function writeUint16(output, value) {
+  output.push(value & 0xff, (value >>> 8) & 0xff);
+}
+
+function writeUint32(output, value) {
+  output.push(value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff);
+}
+
+async function createZip(files) {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  const { dosDate, dosTime } = dosDateTime(new Date());
+
+  for (const file of files) {
+    const nameBytes = encoder.encode(file.name);
+    const dataBytes = new Uint8Array(await file.blob.arrayBuffer());
+    const checksum = crc32(dataBytes);
+    const localHeader = [];
+
+    writeUint32(localHeader, 0x04034b50);
+    writeUint16(localHeader, 20);
+    writeUint16(localHeader, 0);
+    writeUint16(localHeader, 0);
+    writeUint16(localHeader, dosTime);
+    writeUint16(localHeader, dosDate);
+    writeUint32(localHeader, checksum);
+    writeUint32(localHeader, dataBytes.length);
+    writeUint32(localHeader, dataBytes.length);
+    writeUint16(localHeader, nameBytes.length);
+    writeUint16(localHeader, 0);
+
+    localParts.push(new Uint8Array(localHeader), nameBytes, dataBytes);
+
+    const centralHeader = [];
+    writeUint32(centralHeader, 0x02014b50);
+    writeUint16(centralHeader, 20);
+    writeUint16(centralHeader, 20);
+    writeUint16(centralHeader, 0);
+    writeUint16(centralHeader, 0);
+    writeUint16(centralHeader, dosTime);
+    writeUint16(centralHeader, dosDate);
+    writeUint32(centralHeader, checksum);
+    writeUint32(centralHeader, dataBytes.length);
+    writeUint32(centralHeader, dataBytes.length);
+    writeUint16(centralHeader, nameBytes.length);
+    writeUint16(centralHeader, 0);
+    writeUint16(centralHeader, 0);
+    writeUint16(centralHeader, 0);
+    writeUint16(centralHeader, 0);
+    writeUint32(centralHeader, 0);
+    writeUint32(centralHeader, offset);
+
+    centralParts.push(new Uint8Array(centralHeader), nameBytes);
+    offset += localHeader.length + nameBytes.length + dataBytes.length;
+  }
+
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const endHeader = [];
+  writeUint32(endHeader, 0x06054b50);
+  writeUint16(endHeader, 0);
+  writeUint16(endHeader, 0);
+  writeUint16(endHeader, files.length);
+  writeUint16(endHeader, files.length);
+  writeUint32(endHeader, centralSize);
+  writeUint32(endHeader, offset);
+  writeUint16(endHeader, 0);
+
+  return new Blob([...localParts, ...centralParts, new Uint8Array(endHeader)], {
+    type: "application/zip"
+  });
+}
+
+async function splitFramesInBrowser(file, settings) {
+  const video = document.createElement("video");
+  const objectUrl = URL.createObjectURL(file);
+  video.preload = "metadata";
+  video.muted = true;
+  video.src = objectUrl;
+
+  try {
+    await waitForVideoEvent(video, "loadedmetadata");
+    const times = getFrameTimes(video.duration, settings.splitMode, settings.rateValue, settings.maxFrames);
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+
+    if (!context || !canvas.width || !canvas.height) {
+      throw new Error("无法创建画面帧画布。");
+    }
+
+    const extension = settings.imageFormat === "jpg" ? "jpg" : "png";
+    const frames = [];
+    const previewUrls = [];
+
+    for (const [index, time] of times.entries()) {
+      renderBrowserFrameStatus(null, null, `网页切帧中 ${index + 1}/${times.length}...`);
+      await seekVideo(video, time);
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await canvasToBlob(canvas, extension);
+      const name = `frame-${String(index + 1).padStart(5, "0")}.${extension}`;
+      frames.push({ name, blob });
+
+      if (previewUrls.length < 8) {
+        previewUrls.push(URL.createObjectURL(blob));
+      }
+    }
+
+    const zipBlob = await createZip(frames);
+    const downloadUrl = URL.createObjectURL(zipBlob);
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
+
+    return {
+      archiveName: `${baseName}-frames.zip`,
+      archiveSizeBytes: zipBlob.size,
+      downloadUrl,
+      frameCount: frames.length,
+      imageFormat: extension,
+      previewUrls
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 async function refreshHistory() {
@@ -278,6 +572,35 @@ refreshButton.addEventListener("click", () => {
 });
 
 frameSplitModeField.addEventListener("change", updateFrameRateLabel);
+browserFrameSplitModeField.addEventListener("change", updateBrowserFrameRateLabel);
+
+browserFrameForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  browserFrameButton.disabled = true;
+  browserFrameButton.textContent = "切分中...";
+
+  try {
+    const file = browserFrameFileField.files?.[0];
+
+    if (!file) {
+      renderBrowserFrameStatus(null, "请先选择一个视频文件。");
+      return;
+    }
+
+    const result = await splitFramesInBrowser(file, {
+      splitMode: browserFrameSplitModeField.value,
+      rateValue: Number(browserFrameRateValue.value),
+      imageFormat: browserFrameFormatField.value,
+      maxFrames: Number(browserFrameMaxField.value)
+    });
+    renderBrowserFrameStatus(result);
+  } catch (error) {
+    renderBrowserFrameStatus(null, error.message);
+  } finally {
+    browserFrameButton.disabled = false;
+    browserFrameButton.textContent = "网页切帧";
+  }
+});
 
 frameForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -318,5 +641,6 @@ frameForm.addEventListener("submit", async (event) => {
 });
 
 updateFrameRateLabel();
+updateBrowserFrameRateLabel();
 renderRuntimeNotice();
 refreshHistory();

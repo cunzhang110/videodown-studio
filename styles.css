@@ -148,7 +148,8 @@ button {
 textarea,
 select,
 input[type="text"],
-input[type="number"] {
+input[type="number"],
+input[type="file"] {
   width: 100%;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.68);
@@ -183,8 +184,37 @@ textarea {
 }
 
 input[type="text"],
-input[type="number"] {
+input[type="number"],
+input[type="file"] {
   padding: 14px 16px;
+}
+
+.frame-mode-block {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sub-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.sub-heading h3 {
+  margin: 0;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.sub-heading span {
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .frame-controls {
@@ -335,6 +365,21 @@ button.ghost {
   text-decoration: none;
 }
 
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.preview-grid img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.52);
+}
+
 @media (max-width: 880px) {
   .controls,
   .frame-controls {
@@ -353,6 +398,11 @@ button.ghost {
   .panel-heading,
   .result-card header,
   .history-card header {
+    flex-direction: column;
+  }
+
+  .sub-heading {
+    align-items: flex-start;
     flex-direction: column;
   }
 }
