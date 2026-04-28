@@ -8,6 +8,15 @@ const refreshButton = document.querySelector("#refresh-button");
 const statusNode = document.querySelector("#status");
 const historyNode = document.querySelector("#history");
 const noticeNode = document.querySelector("#runtime-notice-body");
+const frameForm = document.querySelector("#frame-form");
+const frameSourceField = document.querySelector("#frame-source");
+const frameSplitModeField = document.querySelector("#frame-split-mode");
+const frameRateLabel = document.querySelector("#frame-rate-label");
+const frameRateValue = document.querySelector("#frame-rate-value");
+const frameFormatField = document.querySelector("#frame-format");
+const frameMaxField = document.querySelector("#frame-max");
+const frameButton = document.querySelector("#frame-button");
+const frameStatusNode = document.querySelector("#frame-status");
 
 function renderRuntimeNotice() {
   const isVercel = window.location.hostname.endsWith("vercel.app");
@@ -20,11 +29,14 @@ function renderRuntimeNotice() {
         node.disabled = true;
       }
     });
+    frameForm.querySelectorAll("input, select, button").forEach((node) => {
+      node.disabled = true;
+    });
     return;
   }
 
   noticeNode.innerHTML =
-    "你现在打开的是本地下载控制台。只有在这里，粘贴你拥有权限的音频或视频直链后，文件才会保存到本机 `downloads/` 目录。";
+    "你现在打开的是本地下载控制台。只有在这里，粘贴你拥有权限的音频或视频直链后，文件才会保存到本机 `downloads/` 目录；视频切帧也会写入本机 `frame-output/` 目录。";
 }
 
 function formatBytes(bytes) {
@@ -97,13 +109,20 @@ function renderHistory(history) {
   historyNode.innerHTML = history
     .map((item) => {
       const ok = item.status === "completed";
+      const canSplitFrames = ok && item.outputType === "video" && item.filePath;
+      const frameAction = canSplitFrames
+        ? `<button type="button" class="mini-action" data-frame-source="${escapeHtml(item.filePath)}">切帧</button>`
+        : "";
       return `
         <article class="history-card">
           <header>
             <div>
               <strong>${escapeHtml(item.fileName || "失败记录")}</strong>
             </div>
-            <span class="badge ${ok ? "ok" : "fail"}">${ok ? item.outputType : "error"}</span>
+            <div class="card-actions">
+              ${frameAction}
+              <span class="badge ${ok ? "ok" : "fail"}">${ok ? item.outputType : "error"}</span>
+            </div>
           </header>
           <div class="detail-row"><strong>时间</strong> ${escapeHtml(new Date(item.createdAt).toLocaleString())}</div>
           <div class="detail-row"><strong>来源</strong> <span class="mono">${escapeHtml(item.sourceUrl)}</span></div>
@@ -113,6 +132,59 @@ function renderHistory(history) {
       `;
     })
     .join("");
+
+  historyNode.querySelectorAll("[data-frame-source]").forEach((button) => {
+    button.addEventListener("click", () => {
+      frameSourceField.value = button.dataset.frameSource || "";
+      document.querySelector(".frame-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+      frameSourceField.focus();
+    });
+  });
+}
+
+function renderFrameStatus(frameJob, errorMessage) {
+  if (errorMessage) {
+    frameStatusNode.className = "status-stack";
+    frameStatusNode.innerHTML = `
+      <article class="result-card">
+        <header>
+          <strong>切帧失败</strong>
+          <span class="badge fail">failed</span>
+        </header>
+        <div class="detail-row">${escapeHtml(errorMessage)}</div>
+      </article>
+    `;
+    return;
+  }
+
+  if (!frameJob) {
+    frameStatusNode.className = "status-empty";
+    frameStatusNode.textContent = "还没有切分画面帧。";
+    return;
+  }
+
+  frameStatusNode.className = "status-stack";
+  frameStatusNode.innerHTML = `
+    <article class="result-card">
+      <header>
+        <strong>${escapeHtml(frameJob.archiveName)}</strong>
+        <span class="badge ok">ready</span>
+      </header>
+      <div class="detail-row"><strong>帧数</strong> ${escapeHtml(frameJob.frameCount)}</div>
+      <div class="detail-row"><strong>图片格式</strong> ${escapeHtml(frameJob.imageFormat.toUpperCase())}</div>
+      <div class="detail-row"><strong>输出目录</strong> <span class="mono">${escapeHtml(frameJob.outputDir)}</span></div>
+      <div class="detail-row"><strong>压缩包大小</strong> ${formatBytes(frameJob.archiveSizeBytes)}</div>
+      <a class="download-link" href="${escapeHtml(frameJob.downloadUrl)}" download="${escapeHtml(frameJob.archiveName)}">一键下载帧图片 ZIP</a>
+    </article>
+  `;
+}
+
+function updateFrameRateLabel() {
+  const useFps = frameSplitModeField.value === "fps";
+  frameRateLabel.textContent = useFps ? "每秒帧数" : "间隔秒数";
+  frameRateValue.min = useFps ? "0.1" : "0.1";
+  frameRateValue.max = useFps ? "60" : "3600";
+  frameRateValue.step = useFps ? "0.1" : "0.1";
 }
 
 async function refreshHistory() {
@@ -205,5 +277,46 @@ refreshButton.addEventListener("click", () => {
   refreshHistory();
 });
 
+frameSplitModeField.addEventListener("change", updateFrameRateLabel);
+
+frameForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  frameButton.disabled = true;
+  frameButton.textContent = "切分中...";
+
+  try {
+    const rateValue = Number(frameRateValue.value);
+    const splitMode = frameSplitModeField.value;
+    const response = await fetch("/api/frames", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        source: frameSourceField.value,
+        splitMode,
+        intervalSeconds: splitMode === "interval" ? rateValue : undefined,
+        fps: splitMode === "fps" ? rateValue : undefined,
+        imageFormat: frameFormatField.value,
+        maxFrames: Number(frameMaxField.value)
+      })
+    });
+    const payload = await response.json();
+
+    if (!response.ok) {
+      renderFrameStatus(null, payload.message || "切帧请求失败。");
+      return;
+    }
+
+    renderFrameStatus(payload.frameJob);
+  } catch (error) {
+    renderFrameStatus(null, error.message);
+  } finally {
+    frameButton.disabled = false;
+    frameButton.textContent = "开始切帧";
+  }
+});
+
+updateFrameRateLabel();
 renderRuntimeNotice();
 refreshHistory();

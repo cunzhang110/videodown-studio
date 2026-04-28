@@ -91,6 +91,62 @@
         <div id="status" class="status-empty">还没有执行下载任务。</div>
       </section>
 
+      <section class="panel frame-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="panel-kicker">Frame Cutter</p>
+            <h2>视频画面帧切分</h2>
+          </div>
+          <p class="panel-note">
+            支持视频直链或本地视频文件路径，切好的图片会自动打包成 zip。
+          </p>
+        </div>
+
+        <form id="frame-form">
+          <label class="field-label" for="frame-source">视频来源</label>
+          <input
+            id="frame-source"
+            name="source"
+            type="text"
+            placeholder="/Users/cunzhang/Documents/videodown/downloads/video.mp4 或 https://example.com/video.mp4"
+          />
+
+          <div class="frame-controls">
+            <label class="select-wrap">
+              <span>切分方式</span>
+              <select id="frame-split-mode" name="splitMode">
+                <option value="interval">每隔 N 秒切一张</option>
+                <option value="fps">每秒切 N 张</option>
+              </select>
+            </label>
+
+            <label class="select-wrap">
+              <span id="frame-rate-label">间隔秒数</span>
+              <input id="frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
+            </label>
+
+            <label class="select-wrap">
+              <span>图片格式</span>
+              <select id="frame-format" name="imageFormat">
+                <option value="png">PNG</option>
+                <option value="jpg">JPG</option>
+              </select>
+            </label>
+
+            <label class="select-wrap">
+              <span>最多帧数</span>
+              <input id="frame-max" name="maxFrames" type="number" min="1" max="2000" step="1" value="120" />
+            </label>
+
+            <div class="actions frame-actions">
+              <button type="submit" id="frame-button">开始切帧</button>
+            </div>
+          </div>
+        </form>
+
+        <div id="frame-status" class="status-empty">还没有切分画面帧。</div>
+      </section>
+
       <section class="panel history-panel">
         <div class="panel-heading">
           <div>

@@ -1,8 +1,10 @@
 const http = require("node:http");
+const fss = require("node:fs");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const { downloadBatch } = require("./lib/download");
+const { splitFrames, getFrameArchive } = require("./lib/frames");
 const { syncHistoryToGit } = require("./lib/git-sync");
 const { prependHistory, readHistory } = require("./lib/store");
 
@@ -21,6 +23,15 @@ function sendJson(res, statusCode, payload) {
     "content-type": "application/json; charset=utf-8"
   });
   res.end(JSON.stringify(payload));
+}
+
+function sendFile(res, file, fileName, sizeBytes) {
+  res.writeHead(200, {
+    "content-type": "application/zip",
+    "content-length": String(sizeBytes),
+    "content-disposition": `attachment; filename="${fileName}"`
+  });
+  fss.createReadStream(file).pipe(res);
 }
 
 async function readBody(req) {
@@ -59,6 +70,8 @@ async function handleStatic(req, res) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    const requestUrl = new URL(req.url, `http://${host}:${port}`);
+
     if (req.method === "GET" && req.url === "/api/health") {
       sendJson(res, 200, { ok: true });
       return;
@@ -95,6 +108,20 @@ const server = http.createServer(async (req, res) => {
         results,
         sync
       });
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/api/frames") {
+      const body = await readBody(req);
+      const frameJob = await splitFrames(body);
+      sendJson(res, 200, { ok: true, frameJob });
+      return;
+    }
+
+    if (req.method === "GET" && requestUrl.pathname.startsWith("/api/frame-archives/")) {
+      const id = requestUrl.pathname.split("/").pop();
+      const archive = await getFrameArchive(id);
+      sendFile(res, archive.archivePath, archive.archiveName, archive.sizeBytes);
       return;
     }
 
