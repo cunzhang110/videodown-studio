@@ -13,211 +13,209 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="texture"></div>
-    <main class="shell">
-      <section class="hero">
-        <p class="eyebrow">Authorized Media Workflow</p>
-        <h1>VideoDown Studio</h1>
-        <p class="lede">
-          一个偏工作台风格的下载控制台。它适合处理你自己拥有或明确获授权的音视频直链，
-          支持批量下载、音频提取、本地留档，以及把下载历史同步到 GitHub 并展示到 Vercel 面板。
-        </p>
-        <div class="hero-meta">
-          <span>本地下载</span>
-          <span>历史留档</span>
-          <span>Git 同步</span>
-          <span>Vercel 看板</span>
-        </div>
-      </section>
-
-      <section class="panel notice-panel" id="runtime-notice">
-        <div class="panel-heading">
+    <main class="app-shell">
+      <aside class="module-rail" aria-label="模块导航">
+        <div class="brand-lockup">
+          <span class="brand-mark">VD</span>
           <div>
-            <p class="panel-kicker">Runtime Notice</p>
-            <h2>当前使用说明</h2>
+            <strong>VideoDown</strong>
+            <span>Studio</span>
           </div>
         </div>
-        <div id="runtime-notice-body" class="status-empty"></div>
-      </section>
 
-      <section class="panel input-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="panel-kicker">Batch Queue</p>
-            <h2>粘贴媒体直链</h2>
-          </div>
-          <p class="panel-note">
-            这里只接受直达音频/视频文件的链接，不接受小红书、抖音、快手、B 站、微博这类平台的页面链接。
-          </p>
-        </div>
+        <nav class="module-nav">
+          <button type="button" class="module-tab active" data-module-target="download">下载</button>
+          <button type="button" class="module-tab" data-module-target="frames">切帧</button>
+          <button type="button" class="module-tab" data-module-target="history">历史</button>
+        </nav>
 
-        <form id="download-form">
-          <label class="field-label" for="urls">一行一个链接</label>
-          <textarea
-            id="urls"
-            name="urls"
-            placeholder="https://your-cdn.example.com/video/master.mp4&#10;https://your-cdn.example.com/audio/episode-01.m4a"
-          ></textarea>
+        <div class="rail-note" id="runtime-notice-body"></div>
+      </aside>
 
-          <div class="controls">
-            <label class="select-wrap">
-              <span>输出模式</span>
-              <select id="mode" name="mode">
-                <option value="video">保留原视频 / 最高可得原文件</option>
-                <option value="audio">提取为 MP3 音频</option>
-              </select>
-            </label>
+      <div class="workspace">
+        <header class="workspace-header">
+          <p class="eyebrow">Authorized Media Workflow</p>
+          <h1>VideoDown Studio</h1>
+        </header>
 
-            <label class="check-wrap">
-              <input id="auto-sync" name="autoSync" type="checkbox" />
-              <span>下载完成后自动同步历史到 GitHub</span>
-            </label>
-
-            <div class="actions">
-              <button type="submit" id="download-button">开始下载</button>
-              <button type="button" class="ghost" id="sync-button">单独同步历史</button>
+        <section class="module-view active" data-module="download">
+          <div class="module-heading">
+            <div>
+              <p class="panel-kicker">Batch Queue</p>
+              <h2>媒体下载</h2>
             </div>
-          </div>
-        </form>
-      </section>
-
-      <section class="panel status-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="panel-kicker">Latest Run</p>
-            <h2>最近一次任务结果</h2>
-          </div>
-        </div>
-        <div id="status" class="status-empty">还没有执行下载任务。</div>
-      </section>
-
-      <section class="panel frame-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="panel-kicker">Frame Cutter</p>
-            <h2>视频画面帧切分</h2>
-          </div>
-          <p class="panel-note">
-            可以在网页里上传视频切帧，也可以在本地服务里用 ffmpeg 处理视频路径。
-          </p>
-        </div>
-
-        <form id="browser-frame-form" class="frame-mode-block">
-          <div class="sub-heading">
-            <h3>网页切帧</h3>
-            <span>适合直接在网站上传视频并下载 ZIP</span>
+            <p class="panel-note">仅处理直达音频/视频文件的链接。</p>
           </div>
 
-          <label class="field-label" for="browser-frame-file">选择视频文件</label>
-          <input id="browser-frame-file" name="file" type="file" accept="video/*" />
+          <form id="download-form" class="tool-surface">
+            <label class="field-label" for="urls">媒体链接</label>
+            <textarea
+              id="urls"
+              name="urls"
+              placeholder="https://your-cdn.example.com/video/master.mp4&#10;https://your-cdn.example.com/audio/episode-01.m4a"
+            ></textarea>
 
-          <div class="frame-controls">
-            <label class="select-wrap">
-              <span>切分方式</span>
-              <select id="browser-frame-split-mode" name="splitMode">
-                <option value="interval">每隔 N 秒切一张</option>
-                <option value="fps">每秒切 N 张</option>
-                <option value="scene">智能场景首帧</option>
-              </select>
-            </label>
+            <div class="controls">
+              <label class="select-wrap">
+                <span>输出模式</span>
+                <select id="mode" name="mode">
+                  <option value="video">保留原视频 / 最高可得原文件</option>
+                  <option value="audio">提取为 MP3 音频</option>
+                </select>
+              </label>
 
-            <label class="select-wrap">
-              <span id="browser-frame-rate-label">间隔秒数</span>
-              <input id="browser-frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
-            </label>
+              <label class="check-wrap">
+                <input id="auto-sync" name="autoSync" type="checkbox" />
+                <span>下载完成后同步历史</span>
+              </label>
 
-            <label class="select-wrap">
-              <span>场景阈值（低 = 更敏感）</span>
-              <input id="browser-scene-threshold" name="sceneThreshold" type="number" min="1" max="80" step="1" value="18" />
-            </label>
-
-            <label class="select-wrap">
-              <span>图片格式</span>
-              <select id="browser-frame-format" name="imageFormat">
-                <option value="png">PNG</option>
-                <option value="jpg">JPG</option>
-              </select>
-            </label>
-
-            <label class="select-wrap">
-              <span>最多帧数</span>
-              <input id="browser-frame-max" name="maxFrames" type="number" min="1" max="1000" step="1" value="120" />
-            </label>
-
-            <div class="actions frame-actions">
-              <button type="submit" id="browser-frame-button">网页切帧</button>
+              <div class="actions">
+                <button type="submit" id="download-button">开始下载</button>
+                <button type="button" class="ghost" id="sync-button">同步历史</button>
+              </div>
             </div>
+          </form>
+
+          <div class="result-zone">
+            <h3>任务结果</h3>
+            <div id="status" class="status-empty">还没有执行下载任务。</div>
           </div>
-        </form>
+        </section>
 
-        <div id="browser-frame-status" class="status-empty">还没有在网页里切分画面帧。</div>
-
-        <form id="frame-form">
-          <div class="sub-heading">
-            <h3>本地 ffmpeg 切帧</h3>
-            <span>适合已经下载到本机的视频路径</span>
-          </div>
-
-          <label class="field-label" for="frame-source">视频来源</label>
-          <input
-            id="frame-source"
-            name="source"
-            type="text"
-            placeholder="/Users/cunzhang/Documents/videodown/downloads/video.mp4 或 https://example.com/video.mp4"
-          />
-
-          <div class="frame-controls">
-            <label class="select-wrap">
-              <span>切分方式</span>
-              <select id="frame-split-mode" name="splitMode">
-                <option value="interval">每隔 N 秒切一张</option>
-                <option value="fps">每秒切 N 张</option>
-                <option value="scene">智能场景首帧</option>
-              </select>
-            </label>
-
-            <label class="select-wrap">
-              <span id="frame-rate-label">间隔秒数</span>
-              <input id="frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
-            </label>
-
-            <label class="select-wrap">
-              <span>场景阈值（低 = 更敏感）</span>
-              <input id="scene-threshold" name="sceneThreshold" type="number" min="1" max="80" step="1" value="35" />
-            </label>
-
-            <label class="select-wrap">
-              <span>图片格式</span>
-              <select id="frame-format" name="imageFormat">
-                <option value="png">PNG</option>
-                <option value="jpg">JPG</option>
-              </select>
-            </label>
-
-            <label class="select-wrap">
-              <span>最多帧数</span>
-              <input id="frame-max" name="maxFrames" type="number" min="1" max="2000" step="1" value="120" />
-            </label>
-
-            <div class="actions frame-actions">
-              <button type="submit" id="frame-button">开始切帧</button>
+        <section class="module-view" data-module="frames">
+          <div class="module-heading">
+            <div>
+              <p class="panel-kicker">Frame Cutter</p>
+              <h2>画面帧切分</h2>
             </div>
+            <p class="panel-note">网页切帧可在线使用，本地 ffmpeg 适合处理已下载文件。</p>
           </div>
-        </form>
 
-        <div id="frame-status" class="status-empty">还没有切分画面帧。</div>
-      </section>
+          <div class="split-layout">
+            <form id="browser-frame-form" class="tool-surface">
+              <div class="sub-heading">
+                <h3>网页切帧</h3>
+                <span>上传视频，直接生成 ZIP</span>
+              </div>
 
-      <section class="panel history-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="panel-kicker">History Ledger</p>
-            <h2>下载历史</h2>
+              <label class="field-label" for="browser-frame-file">选择视频文件</label>
+              <input id="browser-frame-file" name="file" type="file" accept="video/*" />
+
+              <div class="frame-controls">
+                <label class="select-wrap">
+                  <span>切分方式</span>
+                  <select id="browser-frame-split-mode" name="splitMode">
+                    <option value="interval">每隔 N 秒切一张</option>
+                    <option value="fps">每秒切 N 张</option>
+                    <option value="scene">智能场景首帧</option>
+                  </select>
+                </label>
+
+                <label class="select-wrap">
+                  <span id="browser-frame-rate-label">间隔秒数</span>
+                  <input id="browser-frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
+                </label>
+
+                <label class="select-wrap">
+                  <span>场景阈值</span>
+                  <input id="browser-scene-threshold" name="sceneThreshold" type="number" min="1" max="80" step="1" value="18" />
+                </label>
+
+                <label class="select-wrap">
+                  <span>图片格式</span>
+                  <select id="browser-frame-format" name="imageFormat">
+                    <option value="png">PNG</option>
+                    <option value="jpg">JPG</option>
+                  </select>
+                </label>
+
+                <label class="select-wrap">
+                  <span>最多帧数</span>
+                  <input id="browser-frame-max" name="maxFrames" type="number" min="1" max="1000" step="1" value="120" />
+                </label>
+              </div>
+
+              <div class="actions">
+                <button type="submit" id="browser-frame-button">网页切帧</button>
+              </div>
+            </form>
+
+            <form id="frame-form" class="tool-surface">
+              <div class="sub-heading">
+                <h3>本地 ffmpeg</h3>
+                <span>输入本机路径或视频直链</span>
+              </div>
+
+              <label class="field-label" for="frame-source">视频来源</label>
+              <input
+                id="frame-source"
+                name="source"
+                type="text"
+                placeholder="/Users/cunzhang/Documents/videodown/downloads/video.mp4"
+              />
+
+              <div class="frame-controls">
+                <label class="select-wrap">
+                  <span>切分方式</span>
+                  <select id="frame-split-mode" name="splitMode">
+                    <option value="interval">每隔 N 秒切一张</option>
+                    <option value="fps">每秒切 N 张</option>
+                    <option value="scene">智能场景首帧</option>
+                  </select>
+                </label>
+
+                <label class="select-wrap">
+                  <span id="frame-rate-label">间隔秒数</span>
+                  <input id="frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
+                </label>
+
+                <label class="select-wrap">
+                  <span>场景阈值</span>
+                  <input id="scene-threshold" name="sceneThreshold" type="number" min="1" max="80" step="1" value="35" />
+                </label>
+
+                <label class="select-wrap">
+                  <span>图片格式</span>
+                  <select id="frame-format" name="imageFormat">
+                    <option value="png">PNG</option>
+                    <option value="jpg">JPG</option>
+                  </select>
+                </label>
+
+                <label class="select-wrap">
+                  <span>最多帧数</span>
+                  <input id="frame-max" name="maxFrames" type="number" min="1" max="2000" step="1" value="120" />
+                </label>
+              </div>
+
+              <div class="actions">
+                <button type="submit" id="frame-button">开始切帧</button>
+              </div>
+            </form>
           </div>
-          <button type="button" class="ghost" id="refresh-button">刷新</button>
-        </div>
-        <div id="history" class="history-grid"></div>
-      </section>
+
+          <div class="result-zone">
+            <h3>网页切帧结果</h3>
+            <div id="browser-frame-status" class="status-empty">还没有在网页里切分画面帧。</div>
+          </div>
+
+          <div class="result-zone">
+            <h3>本地切帧结果</h3>
+            <div id="frame-status" class="status-empty">还没有切分画面帧。</div>
+          </div>
+        </section>
+
+        <section class="module-view" data-module="history">
+          <div class="module-heading">
+            <div>
+              <p class="panel-kicker">History Ledger</p>
+              <h2>下载历史</h2>
+            </div>
+            <button type="button" class="ghost" id="refresh-button">刷新</button>
+          </div>
+          <div id="history" class="history-grid"></div>
+        </section>
+      </div>
     </main>
 
     <script src="/app.js"></script>

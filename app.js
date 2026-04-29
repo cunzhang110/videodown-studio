@@ -28,6 +28,17 @@ const browserFrameFormatField = document.querySelector("#browser-frame-format");
 const browserFrameMaxField = document.querySelector("#browser-frame-max");
 const browserFrameButton = document.querySelector("#browser-frame-button");
 const browserFrameStatusNode = document.querySelector("#browser-frame-status");
+const moduleTabs = document.querySelectorAll("[data-module-target]");
+const moduleViews = document.querySelectorAll("[data-module]");
+
+function setActiveModule(moduleName) {
+  moduleTabs.forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.moduleTarget === moduleName);
+  });
+  moduleViews.forEach((view) => {
+    view.classList.toggle("active", view.dataset.module === moduleName);
+  });
+}
 
 function renderRuntimeNotice() {
   const isVercel = window.location.hostname.endsWith("vercel.app");
@@ -147,7 +158,8 @@ function renderHistory(history) {
   historyNode.querySelectorAll("[data-frame-source]").forEach((button) => {
     button.addEventListener("click", () => {
       frameSourceField.value = button.dataset.frameSource || "";
-      document.querySelector(".frame-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+      setActiveModule("frames");
+      document.querySelector('[data-module="frames"]').scrollIntoView({ behavior: "smooth", block: "start" });
       frameSourceField.focus();
     });
   });
@@ -679,6 +691,12 @@ syncButton.addEventListener("click", async () => {
 
 refreshButton.addEventListener("click", () => {
   refreshHistory();
+});
+
+moduleTabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    setActiveModule(tab.dataset.moduleTarget);
+  });
 });
 
 frameSplitModeField.addEventListener("change", updateFrameRateLabel);
