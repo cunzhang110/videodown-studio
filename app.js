@@ -289,6 +289,33 @@ function captureAnalysisSignature(video, analysisCanvas, analysisContext) {
   return signature;
 }
 
+function getFrameStats(signature) {
+  let luminanceTotal = 0;
+  const pixelCount = signature.length / 3;
+
+  for (let index = 0; index < signature.length; index += 3) {
+    luminanceTotal += signature[index] * 0.299 + signature[index + 1] * 0.587 + signature[index + 2] * 0.114;
+  }
+
+  const average = luminanceTotal / pixelCount;
+  let deviationTotal = 0;
+
+  for (let index = 0; index < signature.length; index += 3) {
+    const luminance = signature[index] * 0.299 + signature[index + 1] * 0.587 + signature[index + 2] * 0.114;
+    deviationTotal += Math.abs(luminance - average);
+  }
+
+  return {
+    average,
+    deviation: deviationTotal / pixelCount
+  };
+}
+
+function isBlankSignature(signature) {
+  const { average, deviation } = getFrameStats(signature);
+  return deviation < 6 && (average < 12 || average > 243);
+}
+
 function getSceneDifference(previous, current) {
   if (!previous || previous.length !== current.length) {
     return 100;
@@ -509,10 +536,11 @@ async function splitFramesInBrowser(file, settings) {
         renderBrowserFrameStatus(null, null, `智能识别场景中 ${Math.round(safeTime)}s / ${Math.round(video.duration)}s...`);
         await seekVideo(video, safeTime);
         const currentSignature = captureAnalysisSignature(video, analysisCanvas, analysisContext);
+        const isBlankFrame = isBlankSignature(currentSignature);
         const difference = getSceneDifference(previousSignature, currentSignature);
         const isFirstFrame = previousSignature === null;
 
-        if (isFirstFrame || difference >= sceneThreshold) {
+        if (!isBlankFrame && (isFirstFrame || difference >= sceneThreshold)) {
           sceneIndex += 1;
           const blob = await captureOutputFrame(video, canvas, context, extension);
           const name = `scene-${String(sceneIndex).padStart(5, "0")}-${safeTime.toFixed(2)}s.${extension}`;
@@ -523,7 +551,7 @@ async function splitFramesInBrowser(file, settings) {
           }
         }
 
-        previousSignature = currentSignature;
+        previousSignature = isBlankFrame ? null : currentSignature;
       }
 
       if (!frames.length) {
