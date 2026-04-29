@@ -117,12 +117,18 @@
               <select id="browser-frame-split-mode" name="splitMode">
                 <option value="interval">每隔 N 秒切一张</option>
                 <option value="fps">每秒切 N 张</option>
+                <option value="scene">智能场景首帧</option>
               </select>
             </label>
 
             <label class="select-wrap">
               <span id="browser-frame-rate-label">间隔秒数</span>
               <input id="browser-frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
+            </label>
+
+            <label class="select-wrap">
+              <span>场景阈值</span>
+              <input id="browser-scene-threshold" name="sceneThreshold" type="number" min="1" max="80" step="1" value="18" />
             </label>
 
             <label class="select-wrap">
@@ -166,12 +172,18 @@
               <select id="frame-split-mode" name="splitMode">
                 <option value="interval">每隔 N 秒切一张</option>
                 <option value="fps">每秒切 N 张</option>
+                <option value="scene">智能场景首帧</option>
               </select>
             </label>
 
             <label class="select-wrap">
               <span id="frame-rate-label">间隔秒数</span>
               <input id="frame-rate-value" name="rateValue" type="number" min="0.1" step="0.1" value="1" />
+            </label>
+
+            <label class="select-wrap">
+              <span>场景阈值</span>
+              <input id="scene-threshold" name="sceneThreshold" type="number" min="1" max="80" step="1" value="35" />
             </label>
 
             <label class="select-wrap">

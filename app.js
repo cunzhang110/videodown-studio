@@ -13,6 +13,7 @@ const frameSourceField = document.querySelector("#frame-source");
 const frameSplitModeField = document.querySelector("#frame-split-mode");
 const frameRateLabel = document.querySelector("#frame-rate-label");
 const frameRateValue = document.querySelector("#frame-rate-value");
+const sceneThresholdField = document.querySelector("#scene-threshold");
 const frameFormatField = document.querySelector("#frame-format");
 const frameMaxField = document.querySelector("#frame-max");
 const frameButton = document.querySelector("#frame-button");
@@ -22,6 +23,7 @@ const browserFrameFileField = document.querySelector("#browser-frame-file");
 const browserFrameSplitModeField = document.querySelector("#browser-frame-split-mode");
 const browserFrameRateLabel = document.querySelector("#browser-frame-rate-label");
 const browserFrameRateValue = document.querySelector("#browser-frame-rate-value");
+const browserSceneThresholdField = document.querySelector("#browser-scene-threshold");
 const browserFrameFormatField = document.querySelector("#browser-frame-format");
 const browserFrameMaxField = document.querySelector("#browser-frame-max");
 const browserFrameButton = document.querySelector("#browser-frame-button");
@@ -236,18 +238,20 @@ function renderBrowserFrameStatus(result, errorMessage, progressMessage) {
 }
 
 function updateFrameRateLabel() {
-  const useFps = frameSplitModeField.value === "fps";
-  frameRateLabel.textContent = useFps ? "每秒帧数" : "间隔秒数";
-  frameRateValue.min = useFps ? "0.1" : "0.1";
-  frameRateValue.max = useFps ? "60" : "3600";
-  frameRateValue.step = useFps ? "0.1" : "0.1";
+  const splitMode = frameSplitModeField.value;
+  frameRateLabel.textContent =
+    splitMode === "fps" ? "每秒帧数" : splitMode === "scene" ? "扫描间隔秒" : "间隔秒数";
+  frameRateValue.min = "0.1";
+  frameRateValue.max = splitMode === "fps" ? "60" : "3600";
+  frameRateValue.step = "0.1";
 }
 
 function updateBrowserFrameRateLabel() {
-  const useFps = browserFrameSplitModeField.value === "fps";
-  browserFrameRateLabel.textContent = useFps ? "每秒帧数" : "间隔秒数";
+  const splitMode = browserFrameSplitModeField.value;
+  browserFrameRateLabel.textContent =
+    splitMode === "fps" ? "每秒帧数" : splitMode === "scene" ? "扫描间隔秒" : "间隔秒数";
   browserFrameRateValue.min = "0.1";
-  browserFrameRateValue.max = useFps ? "60" : "3600";
+  browserFrameRateValue.max = splitMode === "fps" ? "60" : "3600";
   browserFrameRateValue.step = "0.1";
 }
 
@@ -269,6 +273,39 @@ function getFrameTimes(duration, splitMode, rateValue, maxFrames) {
   }
 
   return times;
+}
+
+function captureAnalysisSignature(video, analysisCanvas, analysisContext) {
+  analysisContext.drawImage(video, 0, 0, analysisCanvas.width, analysisCanvas.height);
+  const { data } = analysisContext.getImageData(0, 0, analysisCanvas.width, analysisCanvas.height);
+  const signature = new Uint8ClampedArray(data.length / 4 * 3);
+
+  for (let input = 0, output = 0; input < data.length; input += 4, output += 3) {
+    signature[output] = data[input];
+    signature[output + 1] = data[input + 1];
+    signature[output + 2] = data[input + 2];
+  }
+
+  return signature;
+}
+
+function getSceneDifference(previous, current) {
+  if (!previous || previous.length !== current.length) {
+    return 100;
+  }
+
+  let total = 0;
+
+  for (let index = 0; index < current.length; index += 1) {
+    total += Math.abs(current[index] - previous[index]);
+  }
+
+  return (total / current.length / 255) * 100;
+}
+
+async function captureOutputFrame(video, canvas, context, imageFormat) {
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvasToBlob(canvas, imageFormat);
 }
 
 function waitForVideoEvent(video, eventName) {
@@ -450,17 +487,61 @@ async function splitFramesInBrowser(file, settings) {
     const extension = settings.imageFormat === "jpg" ? "jpg" : "png";
     const frames = [];
     const previewUrls = [];
+    const sceneThreshold = Math.max(1, Math.min(Number(settings.sceneThreshold || 18), 80));
 
-    for (const [index, time] of times.entries()) {
-      renderBrowserFrameStatus(null, null, `网页切帧中 ${index + 1}/${times.length}...`);
-      await seekVideo(video, time);
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const blob = await canvasToBlob(canvas, extension);
-      const name = `frame-${String(index + 1).padStart(5, "0")}.${extension}`;
-      frames.push({ name, blob });
+    if (settings.splitMode === "scene") {
+      const scanInterval = Math.max(0.1, Number(settings.rateValue || 1));
+      const countLimit = Math.max(1, Math.min(Number(settings.maxFrames || 120), 1000));
+      const analysisCanvas = document.createElement("canvas");
+      analysisCanvas.width = 64;
+      analysisCanvas.height = Math.max(1, Math.round((video.videoHeight / video.videoWidth) * 64));
+      const analysisContext = analysisCanvas.getContext("2d", { willReadFrequently: true });
 
-      if (previewUrls.length < 8) {
-        previewUrls.push(URL.createObjectURL(blob));
+      if (!analysisContext) {
+        throw new Error("无法创建场景分析画布。");
+      }
+
+      let previousSignature = null;
+      let sceneIndex = 0;
+
+      for (let time = 0; time < video.duration && frames.length < countLimit; time += scanInterval) {
+        const safeTime = Math.min(time, Math.max(0, video.duration - 0.04));
+        renderBrowserFrameStatus(null, null, `智能识别场景中 ${Math.round(safeTime)}s / ${Math.round(video.duration)}s...`);
+        await seekVideo(video, safeTime);
+        const currentSignature = captureAnalysisSignature(video, analysisCanvas, analysisContext);
+        const difference = getSceneDifference(previousSignature, currentSignature);
+        const isFirstFrame = previousSignature === null;
+
+        if (isFirstFrame || difference >= sceneThreshold) {
+          sceneIndex += 1;
+          const blob = await captureOutputFrame(video, canvas, context, extension);
+          const name = `scene-${String(sceneIndex).padStart(5, "0")}-${safeTime.toFixed(2)}s.${extension}`;
+          frames.push({ name, blob });
+
+          if (previewUrls.length < 8) {
+            previewUrls.push(URL.createObjectURL(blob));
+          }
+        }
+
+        previousSignature = currentSignature;
+      }
+
+      if (!frames.length) {
+        throw new Error("没有识别到场景画面，请降低场景阈值或缩短扫描间隔。");
+      }
+    } else {
+      const times = getFrameTimes(video.duration, settings.splitMode, settings.rateValue, settings.maxFrames);
+
+      for (const [index, time] of times.entries()) {
+        renderBrowserFrameStatus(null, null, `网页切帧中 ${index + 1}/${times.length}...`);
+        await seekVideo(video, time);
+        const blob = await captureOutputFrame(video, canvas, context, extension);
+        const name = `frame-${String(index + 1).padStart(5, "0")}.${extension}`;
+        frames.push({ name, blob });
+
+        if (previewUrls.length < 8) {
+          previewUrls.push(URL.createObjectURL(blob));
+        }
       }
     }
 
@@ -474,6 +555,7 @@ async function splitFramesInBrowser(file, settings) {
       downloadUrl,
       frameCount: frames.length,
       imageFormat: extension,
+      splitMode: settings.splitMode,
       previewUrls
     };
   } finally {
@@ -588,10 +670,11 @@ browserFrameForm.addEventListener("submit", async (event) => {
     }
 
     const result = await splitFramesInBrowser(file, {
-      splitMode: browserFrameSplitModeField.value,
-      rateValue: Number(browserFrameRateValue.value),
-      imageFormat: browserFrameFormatField.value,
-      maxFrames: Number(browserFrameMaxField.value)
+        splitMode: browserFrameSplitModeField.value,
+        rateValue: Number(browserFrameRateValue.value),
+        sceneThreshold: Number(browserSceneThresholdField.value),
+        imageFormat: browserFrameFormatField.value,
+        maxFrames: Number(browserFrameMaxField.value)
     });
     renderBrowserFrameStatus(result);
   } catch (error) {
@@ -620,6 +703,8 @@ frameForm.addEventListener("submit", async (event) => {
         splitMode,
         intervalSeconds: splitMode === "interval" ? rateValue : undefined,
         fps: splitMode === "fps" ? rateValue : undefined,
+        scanInterval: splitMode === "scene" ? rateValue : undefined,
+        sceneThreshold: splitMode === "scene" ? Number(sceneThresholdField.value) : undefined,
         imageFormat: frameFormatField.value,
         maxFrames: Number(frameMaxField.value)
       })
